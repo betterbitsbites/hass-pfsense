@@ -1,3 +1,16 @@
+# v0.6.11
+
+Unreleased
+
+- fix the pfSense password being written to the Home Assistant log when pfSense
+  answers with an HTTP error (e.g. 503 during a reboot): the credentials are now
+  sent as a header instead of being part of the URL. Check old logs you have
+  shared and change the password if it was in there
+- fix devices of other integrations being deleted: deselecting a MAC address in
+  the device tracker options removed the whole device including the entities of
+  other integrations with the same MAC address. Now only the pfSense part is
+  removed
+
 # v0.6.10
 
 Released 2026-11-12
