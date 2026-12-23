@@ -1,4 +1,4 @@
-# v0.6.11
+# v0.6.12
 
 Released 2026-12-23
 
@@ -10,6 +10,12 @@ Released 2026-12-23
   the device tracker options removed the whole device including the entities of
   other integrations with the same MAC address. Now only the pfSense part is
   removed
+
+# v0.6.11
+
+Released 2026-12-22
+
+- no changes: tagged before the fixes listed under v0.6.12 were merged
 
 # v0.6.10
 
