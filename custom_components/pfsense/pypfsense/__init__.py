@@ -8,7 +8,7 @@ import json
 import logging
 import re
 import ssl
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import urlparse
 from xml.parsers.expat import ExpatError
 import xmlrpc.client
 
@@ -98,12 +98,9 @@ class Client(object):
         self._password = password
         self._opts = opts
         parts = urlparse(url.rstrip("/") + "/xmlrpc.php")
-        self._url = "{scheme}://{username}:{password}@{host}/xmlrpc.php".format(
-            scheme=parts.scheme,
-            username=quote_plus(username),
-            password=quote_plus(password),
-            host=parts.netloc,
-        )
+        # no credentials in the url: xmlrpc puts the url into its exceptions
+        # (ProtocolError), which end up in the log
+        self._url = f"{parts.scheme}://{parts.netloc}/xmlrpc.php"
         self._url_parts = urlparse(self._url)
 
     # https://stackoverflow.com/questions/64983392/python-multiple-patch-gives-http-client-cannotsendrequest-request-sent
@@ -121,10 +118,14 @@ class Client(object):
         # set to True if necessary during development
         verbose = False
 
+        credentials = f"{self._username}:{self._password}".encode("utf-8")
+        headers = [
+            ("Authorization", "Basic " + base64.b64encode(credentials).decode("ascii"))
+        ]
         if self._url_parts.scheme == "https":
-            transport = _TimeoutSafeTransport(timeout, context=context)
+            transport = _TimeoutSafeTransport(timeout, context=context, headers=headers)
         else:
-            transport = _TimeoutTransport(timeout)
+            transport = _TimeoutTransport(timeout, headers=headers)
 
         proxy = xmlrpc.client.ServerProxy(
             self._url, transport=transport, verbose=verbose

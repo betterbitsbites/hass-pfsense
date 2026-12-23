@@ -122,7 +122,11 @@ async def async_setup_entry(
                 {}, {(CONNECTION_NETWORK_MAC, mac_address)}
             )
             if device:
-                dev_reg.async_remove_device(device.id)
+                # only detach our config entry: other integrations can share the
+                # device (same mac); Home Assistant removes it if none is left
+                dev_reg.async_update_device(
+                    device.id, remove_config_entry_id=config_entry.entry_id
+                )
 
         if set(mac_addresses) != set(previous_mac_addresses):
             data[SHOULD_RELOAD] = False
