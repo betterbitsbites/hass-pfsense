@@ -1,6 +1,6 @@
 # v0.6.11
 
-Unreleased
+Released 2026-12-23
 
 - fix the pfSense password being written to the Home Assistant log when pfSense
   answers with an HTTP error (e.g. 503 during a reboot): the credentials are now
