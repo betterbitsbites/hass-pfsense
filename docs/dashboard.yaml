@@ -58,12 +58,12 @@ views:
             name: Gateway delay
             icon: mdi:timer-outline
           - type: history-graph
-            title: LAN traffic
-            hours_to_show: 1
+            title: WAN traffic
+            hours_to_show: 24
             entities:
-              - entity: sensor.pfsense_home_arpa_interface_lan_outbytes_kilobytes_per_second
+              - entity: sensor.pfsense_home_arpa_interface_wan_inbytes_kilobytes_per_second
                 name: Download
-              - entity: sensor.pfsense_home_arpa_interface_lan_inbytes_kilobytes_per_second
+              - entity: sensor.pfsense_home_arpa_interface_wan_outbytes_kilobytes_per_second
                 name: Upload
           - type: heading
             heading: Services

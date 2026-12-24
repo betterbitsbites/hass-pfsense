@@ -26,7 +26,7 @@
   <img alt="Example dashboard with system load, traffic, firewall rules and presence" src="https://raw.githubusercontent.com/betterbitsbites/hass-pfsense/main/docs/images/dashboard-light.png">
 </picture>
 
-<p align="center"><sub>Example dashboard with demo data. The YAML is in <a href="docs/dashboard.yaml">docs/dashboard.yaml</a>.</sub></p>
+<p align="center"><sub>Example dashboard. The YAML is in <a href="docs/dashboard.yaml">docs/dashboard.yaml</a>.</sub></p>
 
 ## Why this fork?
 
