@@ -1,3 +1,15 @@
+# Unreleased
+
+- fix the device tracker deleting static arp entries of tracked devices from
+  pfSense. A device with a static entry is always reported as home, as its
+  entry never expires
+- fix entities keeping their last state forever when the object is gone:
+  disabled or removed interfaces, removed carp interfaces and switches of
+  rules after the last rule was deleted are now unavailable
+- fix port forwards staying dead after enabling them in Home Assistant: the
+  linked filter rule is now toggled together with the port forward (in both
+  directions), like the pfSense GUI does it
+
 # v0.6.12
 
 Released 2026-12-23

@@ -246,7 +246,7 @@ class PfSenseFilterSwitch(PfSenseSwitch):
         state = self.coordinator.data
         found = None
         tracker = self._pfsense_get_tracker()
-        for rule in state["config"]["filter"]["rule"]:
+        for rule in dict_get(state, "config.filter.rule") or []:
             if "tracker" not in rule.keys():
                 continue
             if rule["tracker"] == tracker:
@@ -311,9 +311,9 @@ class PfSenseNatSwitch(PfSenseSwitch):
         rule_type = self._pfsense_get_rule_type()
         rules = []
         if rule_type == "nat_port_forward":
-            rules = state["config"]["nat"]["rule"]
+            rules = dict_get(state, "config.nat.rule") or []
         if rule_type == "nat_outbound":
-            rules = state["config"]["nat"]["outbound"]["rule"]
+            rules = dict_get(state, "config.nat.outbound.rule") or []
 
         for rule in rules:
             if dict_get(rule, "created.time") == tracker:
