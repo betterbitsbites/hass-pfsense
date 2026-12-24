@@ -7,7 +7,11 @@ import time
 from typing import Any, Mapping
 
 from homeassistant.components.device_tracker import SourceType
-from homeassistant.components.device_tracker.config_entry import ScannerEntity
+
+try:
+    from homeassistant.components.device_tracker import ScannerEntity
+except ImportError:  # older versions of Home Assistant
+    from homeassistant.components.device_tracker.config_entry import ScannerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_platform
@@ -20,7 +24,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import slugify
 from mac_vendor_lookup import AsyncMacLookup
 
-from . import CoordinatorEntityManager, PfSenseEntity, dict_get
+from . import CoordinatorEntityManager, PfSenseEntity, dict_get, get_device
 from .const import (
     CONF_DEVICE_TRACKER_CONSIDER_HOME,
     CONF_DEVICES,
@@ -118,8 +122,8 @@ async def async_setup_entry(
 
         # Get the MACs that need to be removed and remove their devices
         for mac_address in list(set(previous_mac_addresses) - set(mac_addresses)):
-            device = dev_reg.async_get_device(
-                {}, {(CONNECTION_NETWORK_MAC, mac_address)}
+            device = get_device(
+                hass, config_entry, connection=(CONNECTION_NETWORK_MAC, mac_address)
             )
             if device:
                 # only detach our config entry: other integrations can share the
@@ -272,12 +276,24 @@ class PfSenseScannerEntity(PfSenseEntity, ScannerEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device info."""
-        return DeviceInfo(
-            connections={(CONNECTION_NETWORK_MAC, self.mac_address)},
-            default_manufacturer=self._mac_vendor,
-            default_name=self.name,
-            via_device=(DOMAIN, self.pfsense_device_unique_id),
-        )
+        connection = (CONNECTION_NETWORK_MAC, self.mac_address)
+        info = {"connections": {connection}}
+
+        # only fill in what is missing: the name was chosen when the device was
+        # seen first, and other integrations can share it (same mac)
+        device = get_device(self.hass, self.config_entry, connection=connection)
+        if device is None or device.name is None:
+            info["name"] = self.name
+        if self._mac_vendor and (device is None or device.manufacturer is None):
+            info["manufacturer"] = self._mac_vendor
+
+        firewall = (DOMAIN, self.pfsense_device_unique_id)
+        if "via_device_id" not in DeviceInfo.__annotations__:
+            # older versions of Home Assistant
+            info["via_device"] = firewall
+        elif parent := get_device(self.hass, self.config_entry, identifier=firewall):
+            info["via_device_id"] = parent.id
+        return DeviceInfo(**info)
 
     @property
     def icon(self) -> str:
@@ -313,20 +329,42 @@ class PfSenseScannerEntity(PfSenseEntity, ScannerEntity):
             return False
         # TODO: check "expires" here to add more honed in logic?
         # TODO: clear cache under certain scenarios?
-        ip_address = entry.get("ip-address")
-        # drop the entry so that it only comes back while the device is active;
-        # never touch static entries, pfSense does not re-create them
-        if ip_address and not entry.get("permanent"):
-            client = self._get_pfsense_client()
-            self.hass.add_job(client.delete_arp_entry, ip_address)
-
         self._last_known_connected_time = int(update_time)
 
         return True
 
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Handle a finished poll."""
+        super()._handle_coordinator_update()
+        if self.coordinator.last_update_success:
+            self._forget_arp_entry()
+
+    @callback
+    def _forget_arp_entry(self) -> None:
+        """Drop the arp entry so that it only comes back while the device is active.
+
+        Static entries are kept, pfSense does not re-create them.
+        """
+        entry = self._get_pfsense_arp_entry()
+        if entry is None or not entry.get("ip-address") or entry.get("permanent"):
+            return
+
+        client = self._get_pfsense_client()
+
+        def delete():
+            try:
+                client.delete_arp_entry(entry["ip-address"])
+            except Exception as err:
+                # tried again after the next poll
+                _LOGGER.debug("Could not delete the arp entry: %r", err)
+
+        self.hass.async_add_executor_job(delete)
+
     async def async_added_to_hass(self) -> None:
         """Handle entity which will be added."""
         await super().async_added_to_hass()
+        self._forget_arp_entry()
         state = await self.async_get_last_state()
         if state is None:
             return

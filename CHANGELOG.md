@@ -1,14 +1,55 @@
-# Unreleased
+# v0.7.0
 
-- fix the device tracker deleting static arp entries of tracked devices from
-  pfSense. A device with a static entry is always reported as home, as its
+Released 2026-12-24
+
+New
+
+- sign in again: when pfSense rejects the stored password, Home Assistant asks
+  for the new one. Polling stops after the first failed login instead of
+  running into the lockout of pfSense
+- reconfigure: change URL, user, password and SSL verification of an existing
+  setup, keeping all devices and entities
+- new action `pfsense.kill_rule_states` (by rmk36, merged from upstream)
+- automated tests (`pytest`), see `tests`
+
+Fixed
+
+- device tracker: static arp entries of tracked devices were deleted from
+  pfSense. A device with a static entry is now always reported as home, as its
   entry never expires
-- fix entities keeping their last state forever when the object is gone:
-  disabled or removed interfaces, removed carp interfaces and switches of
-  rules after the last rule was deleted are now unavailable
-- fix port forwards staying dead after enabling them in Home Assistant: the
-  linked filter rule is now toggled together with the port forward (in both
+- device tracker: the arp entry was deleted several times per poll and even
+  after failed polls. It is now deleted once per successful poll
+- device tracker: turning the tracker off, or saving the options while the arp
+  table was not available, lost the selected devices
+- entities kept their last state forever when the object was gone: disabled or
+  removed interfaces, removed carp interfaces and switches of rules after the
+  last rule was deleted are now unavailable
+- port forwards stayed dead after enabling them in Home Assistant: the linked
+  filter rule is now toggled together with the port forward (in both
   directions), like the pfSense GUI does it
+- memory buffer sensors were always 0 on pfSense 2.9
+- `reset_state_table` worked but reported an error (timeout)
+- installing a pfSense upgrade reported an error because of the reboot at the
+  end, and could be started twice
+- checking for a new pfSense version: once per hour, and every 15 minutes if it
+  fails. A failing check was repeated with every poll, which asked the Netgate
+  servers each time (travisghansen/hass-pfsense#236)
+- setups made with very old versions could not be migrated
+- options changes reloaded the integration several times after failed starts
+- adding a firewall twice, an unknown host or a closed port showed "Unexpected
+  error"
+- an outage is logged once instead of with every poll
+- `send_wol` and `set_default_gateway` report wrong names instead of ignoring
+  them (`send_wol`) or saving them (`set_default_gateway`)
+- notices contained HTML entities
+- replaced functions that Home Assistant removes in 2027
+
+Changed
+
+- the unit of the CPU frequency sensors is MHz (the values always were) and the
+  memory buffer sensors are a count instead of bytes. Home Assistant can ask
+  once what to do with their old statistics
+- requires Home Assistant 2024.12 or newer
 
 # v0.6.12
 

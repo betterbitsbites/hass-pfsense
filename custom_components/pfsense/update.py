@@ -12,6 +12,7 @@ from homeassistant.components.update import (
 from homeassistant.components.update.const import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -21,6 +22,10 @@ from . import CoordinatorEntityManager, PfSenseEntity, dict_get
 from .const import COORDINATOR, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+UPGRADE_POLL_SECONDS = 10
+# the upgrade reboots pfSense, give up when it is gone for 15 minutes
+UPGRADE_MAX_UNREACHABLE = 90
 
 
 async def async_setup_entry(
@@ -91,6 +96,8 @@ class PfSenseUpdate(PfSenseEntity, UpdateEntity):
 
 
 class PfSenseFirmwareUpdatesAvailableUpdate(PfSenseUpdate):
+    _installing = False
+
     @property
     def available(self):
         state = self.coordinator.data
@@ -132,7 +139,7 @@ class PfSenseFirmwareUpdatesAvailableUpdate(PfSenseUpdate):
     @property
     def in_progress(self):
         """Update installation in progress."""
-        return False
+        return self._installing
 
     @property
     def extra_state_attributes(self):
@@ -156,11 +163,29 @@ class PfSenseFirmwareUpdatesAvailableUpdate(PfSenseUpdate):
 
     def install(self, version=None, backup=False):
         """Install an update."""
-        client = self._get_pfsense_client()
-        pid = client.upgrade_firmware()
+        if self._installing:
+            raise HomeAssistantError("The pfSense upgrade is already running")
 
-        sleep_time = 10
-        running = True
-        while running:
-            time.sleep(sleep_time)
-            running = client.pid_is_running(pid)
+        self._installing = True
+        try:
+            client = self._get_pfsense_client()
+            self._wait_for_upgrade(client, client.upgrade_firmware())
+        finally:
+            self._installing = False
+
+    def _wait_for_upgrade(self, client, pid):
+        unreachable = 0
+        while unreachable < UPGRADE_MAX_UNREACHABLE:
+            time.sleep(UPGRADE_POLL_SECONDS)
+            try:
+                if not client.upgrade_is_running(pid):
+                    return
+                unreachable = 0
+            except Exception as err:
+                # expected: services restart and pfSense reboots at the end
+                unreachable += 1
+                _LOGGER.debug("pfSense is not reachable during the upgrade: %r", err)
+
+        raise HomeAssistantError(
+            "pfSense has not come back after the upgrade, check the firewall"
+        )

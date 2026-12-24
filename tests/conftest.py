@@ -37,8 +37,10 @@ def client():
 
 
 @pytest.fixture
-def add_entity(hass, client):
+async def add_entity(hass, client):
     """Add an entity to Home Assistant, returns its coordinator."""
+
+    coordinators = []
 
     async def _add(entity_class, data, *args, **kwargs):
         entry = MockConfigEntry(
@@ -60,6 +62,9 @@ def add_entity(hass, client):
             [entity]
         )
         await hass.async_block_till_done()
+        coordinators.append(coordinator)
         return coordinator
 
-    return _add
+    yield _add
+    for coordinator in coordinators:
+        await coordinator.async_shutdown()

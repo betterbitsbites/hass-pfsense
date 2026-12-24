@@ -194,6 +194,21 @@ kill_states:
       example: "192.168.0.1/24"
       default: ""
 
+kill_rule_states:
+  name: Kill rule states
+  description: Remove all states created by a firewall rule, using its tracking ID. Does not disable the rule.
+  fields:
+    entity_id:
+      name: Entity ID
+      description: pfSense entity id
+      example: "binary_sensor.pfsense_localdomain_pending_notices_present"
+
+    tracker:
+      name: Rule tracking ID
+      description: Positive numeric tracking ID shown when hovering over the rule's States counter in pfSense (not its row number)
+      required: true
+      example: "1730000000"
+
 system_halt:
   name: Halt system
   description: Halts the system.
@@ -251,7 +266,7 @@ set_default_gateway:
       description: The name of the gateway.
       required: true
       advanced: false
-      example: "GW_WAN, '-' is None and '' is Automatice"
+      example: "GW_WAN, '-' is None and '' is Automatic"
       default: ""
 
     ip_version:
@@ -264,7 +279,7 @@ set_default_gateway:
 
 exec_php:
   name: Exec PHP Script
-  description: Execute a fully php script.
+  description: Execute a full PHP script.
   fields:
     entity_id:
       name: Entity ID
@@ -272,11 +287,11 @@ exec_php:
       example: "binary_sensor.pfsense_localdomain_pending_notices_present"
 
     script:
-      name: Gateway Name
-      description: The name of the gateway.
+      name: PHP Script
+      description: The PHP code to run (see EXEC_EXAMPLES.md).
       required: true
       advanced: false
-      example: "GW_WAN, '-' is None and '' is Automatice"
+      example: '$toreturn = ["data" => true];'
       default: ""
 
 exec_command:
