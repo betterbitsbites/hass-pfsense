@@ -1,7 +1,9 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Device is already configured"
+      "already_configured": "Device is already configured",
+      "reauth_successful": "The new credentials work and were saved",
+      "reconfigure_successful": "The new connection settings work and were saved"
     },
     "error": {
       "cannot_connect": "Failed to connect",
@@ -23,6 +25,24 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "title": "Connect to the pfSense firewall / router"
+      },
+      "reauth_confirm": {
+        "title": "Sign in to pfSense again",
+        "description": "pfSense rejected the stored username or password. Enter the current ones, all devices and entities are kept.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the connection to pfSense",
+        "description": "All devices and entities are kept. Leave the password empty to keep the current one.",
+        "data": {
+          "url": "URL",
+          "verify_ssl": "Verify SSL certificate",
+          "username": "Username",
+          "password": "Password"
+        }
       }
     }
   },

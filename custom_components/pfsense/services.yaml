@@ -266,7 +266,7 @@ set_default_gateway:
       description: The name of the gateway.
       required: true
       advanced: false
-      example: "GW_WAN, '-' is None and '' is Automatice"
+      example: "GW_WAN, '-' is None and '' is Automatic"
       default: ""
 
     ip_version:
@@ -279,7 +279,7 @@ set_default_gateway:
 
 exec_php:
   name: Exec PHP Script
-  description: Execute a fully php script.
+  description: Execute a full PHP script.
   fields:
     entity_id:
       name: Entity ID
@@ -287,11 +287,11 @@ exec_php:
       example: "binary_sensor.pfsense_localdomain_pending_notices_present"
 
     script:
-      name: Gateway Name
-      description: The name of the gateway.
+      name: PHP Script
+      description: The PHP code to run (see EXEC_EXAMPLES.md).
       required: true
       advanced: false
-      example: "GW_WAN, '-' is None and '' is Automatice"
+      example: '$toreturn = ["data" => true];'
       default: ""
 
 exec_command:

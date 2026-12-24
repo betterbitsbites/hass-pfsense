@@ -4,6 +4,7 @@ likely via some sort of mutex.
 """
 
 import base64
+import html
 import json
 import logging
 import re
@@ -143,7 +144,8 @@ class Client(object):
             try:
                 return func(*args, **kwargs)
             except BaseException as err:
-                _LOGGER.error(f"Unexpected {func.__name__} error {err=}, {type(err)=}")
+                # the caller reports the error, this only tells which call failed
+                _LOGGER.debug("%s failed: %r", func.__name__, err)
                 raise err
 
         return inner
@@ -264,10 +266,13 @@ $toreturn = [
         return response["data"]
 
     @_log_errors
-    def pid_is_running(self, pid):
+    def upgrade_is_running(self, pid):
+        # check the command too: the pid can belong to something else after the
+        # reboot at the end of the upgrade
         script = """
 $data = json_decode(base64_decode('{}'), true);
-$running = posix_kill($data["pid"],0);
+$command = (string) exec("/bin/ps -ww -o command= -p " . (int) $data["pid"]);
+$running = strpos($command, "pfSense-upgrade") !== false;
 $toreturn = [
   "data" => $running,
 ];
@@ -575,6 +580,19 @@ global $config;
 
 $data = json_decode(base64_decode('{}'), true);
 $key = $data["key"];
+
+$known = array_keys(return_gateways_array(true));
+$groups = $config['gateways']['gateway_group'] ?? [];
+foreach (is_array($groups) ? $groups : [] as $group) {{
+  $known[] = $group["name"];
+}}
+
+// "" is automatic, "-" is none
+if (!in_array($data["gateway"], array_merge(["", "-"], $known), true)) {{
+  $toreturn = [
+    "data" => ["error" => "unknown", "known" => $known],
+  ];
+}} else {{
 $config['gateways'][$key] = $data["gateway"];
 
 mark_subsystem_dirty('staticroutes');
@@ -595,13 +613,19 @@ if ($retval == 0) {{
 }}
 
 $toreturn = [
-  "data" => $retval
+  "data" => ["error" => null],
 ];
+}}
 """.format(
             _php_data({"key": key, "gateway": gateway})
         )
 
-        self._exec_php(script)
+        response = self._exec_php(script)["data"]
+        if response["error"]:
+            raise ValueError(
+                f"Unknown gateway {gateway!r}, pfSense knows: "
+                + ", ".join(response["known"])
+            )
 
     @_log_errors
     def get_services(self):
@@ -1109,11 +1133,13 @@ $toreturn = [
 
     @_log_errors
     def reset_state_table(self):
-
+        # flush in the background after the response was sent: it closes this
+        # connection too, which would look like an error (timeout)
         script = """
-mwexec("/sbin/pfctl -F states");
+$toreturn = [
+  "data" => mwexec_bg("/bin/sh -c 'sleep 1; /sbin/pfctl -F states'"),
+];
 """
-        # no response is expected on success since all connections are closed
         self._exec_php(script)
 
     @_log_errors
@@ -1270,6 +1296,12 @@ $toreturn = [
         )
 
         response = self._exec_php(script)
+        if not response["data"]:
+            raise ValueError(
+                f"pfSense could not send the magic packet to {mac!r} on interface "
+                f"{interface!r}. Use the internal name (wan, lan, opt1, ...) of an "
+                "interface with an IP address"
+            )
         return response["data"]
 
     # TODO: function find_service_by_name($name)
@@ -1302,8 +1334,15 @@ function stripalpha($s) {
 
 $mbuf = null;
 $mbufpercent = null;
-get_mbuf($mbuf, $mbufpercent);
+// newer versions of pfSense return the value, older ones use the references
+$mbuf_returned = get_mbuf($mbuf, $mbufpercent);
+if (is_string($mbuf_returned)) {
+  $mbuf = $mbuf_returned;
+}
 $mbuf_parts = explode("/", $mbuf);
+if ($mbufpercent === null && (int) $mbuf_parts[1] > 0) {
+  $mbufpercent = round((int) $mbuf_parts[0] / (int) $mbuf_parts[1] * 100, 2);
+}
 
 $filesystems = get_mounted_filesystems();
 $ifdescrs = get_configured_interface_with_descr();
@@ -1504,6 +1543,9 @@ $toreturn = [
         for key in value.keys():
             notice = value.get(key)
             notice["created_at"] = key
+            # stored escaped for the web interface
+            if isinstance(notice.get("notice"), str):
+                notice["notice"] = html.unescape(notice["notice"])
             notices.append(notice)
 
         return notices

@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import copy
 from datetime import timedelta
+import http.client
 import logging
 import math
 import re
 import time
 from typing import Callable
+from xml.parsers.expat import ExpatError
+import xmlrpc.client
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -20,6 +23,7 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -54,6 +58,11 @@ from .services import ServiceRegistrar
 
 _LOGGER = logging.getLogger(__name__)
 
+# seconds between checks for a new pfSense version. pfSense asks the Netgate
+# servers when its own cache is older than 2 hours and does not cache failures
+FIRMWARE_CHECK_INTERVAL = 60 * 60
+FIRMWARE_CHECK_RETRY_INTERVAL = 15 * 60
+
 
 def dict_get(data: dict, path: str, default=None):
     pathList = re.split(r"\.", path, flags=re.IGNORECASE)
@@ -67,6 +76,42 @@ def dict_get(data: dict, path: str, default=None):
             break
 
     return result
+
+
+@callback
+def get_device(
+    hass: HomeAssistant, entry: ConfigEntry, identifier=None, connection=None
+):
+    """Find a device in the registry."""
+    registry = dr.async_get(hass)
+    if not hasattr(registry, "async_get_device_by_identifier"):
+        # older versions of Home Assistant share devices between integrations
+        return registry.async_get_device(
+            identifiers={identifier} if identifier else None,
+            connections={connection} if connection else None,
+        )
+    if identifier:
+        return registry.async_get_device_by_identifier(identifier, entry.entry_id)
+    return registry.async_get_device_by_connection(connection, entry.entry_id)
+
+
+def _fetch(update: Callable[[], None]) -> None:
+    """Run an update, translate connection problems for the coordinator."""
+    try:
+        update()
+    except xmlrpc.client.Fault as err:
+        if "Authentication failed" in str(err):
+            # stops polling and asks for the new password: pfSense locks out
+            # the address after a few failed logins
+            raise ConfigEntryAuthFailed(err.faultString) from err
+        raise UpdateFailed(f"pfSense answered with an error: {err}") from err
+    except (
+        OSError,
+        xmlrpc.client.Error,
+        http.client.HTTPException,
+        ExpatError,
+    ) as err:
+        raise UpdateFailed(f"No valid answer from pfSense: {err!r}") from err
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry):
@@ -96,7 +141,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     async def async_update_data():
         """Fetch data from pfSense."""
         async with asyncio.timeout(scan_interval - 1):
-            await hass.async_add_executor_job(lambda: data.update())
+            await hass.async_add_executor_job(_fetch, data.update)
 
             if not data.state:
                 raise UpdateFailed(f"Error fetching {entry.title} pfSense state")
@@ -123,9 +168,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
         async def async_update_device_tracker_data():
             """Fetch data from pfSense."""
+            if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
+                raise ConfigEntryAuthFailed(str(coordinator.last_exception))
+
             async with asyncio.timeout(device_tracker_scan_interval - 1):
                 await hass.async_add_executor_job(
-                    lambda: device_tracker_data.update({"scope": "device_tracker"})
+                    _fetch,
+                    lambda: device_tracker_data.update({"scope": "device_tracker"}),
                 )
 
                 if not device_tracker_data.state:
@@ -141,14 +190,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
             update_interval=timedelta(seconds=device_tracker_scan_interval),
         )
 
-    undo_listener = entry.add_update_listener(_async_update_listener)
+    # also removed by Home Assistant when the setup fails
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         COORDINATOR: coordinator,
         DEVICE_TRACKER_COORDINATOR: device_tracker_coordinator,
         PFSENSE_CLIENT: client,
-        UNDO_UPDATE_LISTENER: [undo_listener],
+        UNDO_UPDATE_LISTENER: [],
         LOADED_PLATFORMS: platforms,
     }
 
@@ -161,6 +211,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     if device_tracker_enabled:
         # Fetch initial data so we have data when entities subscribe
         await device_tracker_coordinator.async_config_entry_first_refresh()
+
+    # tracked devices are linked to it, so it has to exist before them
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, device_unique_id)},
+        name=entry.title,
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
 
@@ -192,7 +249,7 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
 
     # 1 -> 2: tls_insecure to verify_ssl
     if version == 1:
-        version = config_entry.version = 2
+        version = 2
         tls_insecure = config_entry.data.get(CONF_TLS_INSECURE, DEFAULT_TLS_INSECURE)
         data = dict(config_entry.data)
 
@@ -207,6 +264,7 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         hass.config_entries.async_update_entry(
             config_entry,
             data=data,
+            version=version,
         )
 
         _LOGGER.info("Migration to version %s successful", version)
@@ -224,6 +282,7 @@ class PfSenseData:
         self._hass = hass
         self._state = {}
         self._firmware_update_info = None
+        self._firmware_next_check = 0.0
         self._background_tasks = set()
 
     @property
@@ -248,15 +307,21 @@ class PfSenseData:
 
     @_log_timing
     def _refresh_firmware_update_info(self):
-        try:
-            self._firmware_update_info = self._client.get_firmware_update_info()
+        now = time.monotonic()
+        if now < self._firmware_next_check:
+            return
+        self._firmware_next_check = now + FIRMWARE_CHECK_RETRY_INTERVAL
 
-        except BaseException as err:
-            # can take some time to refresh data
-            # will catch it the next cycle likely
-            if "timed out" in str(err):
-                return
-            raise err
+        try:
+            info = self._client.get_firmware_update_info()
+        except Exception as err:
+            # can take some time to refresh the data, pfSense has it cached then
+            _LOGGER.debug("Checking for a new pfSense version failed: %r", err)
+            return
+
+        self._firmware_update_info = info
+        if dict_get(info, "base.version") is not None:
+            self._firmware_next_check = now + FIRMWARE_CHECK_INTERVAL
 
     @_log_timing
     def _get_firmware_update_info(self):
@@ -325,6 +390,11 @@ class PfSenseData:
 
             new_state["system_info"] = self._get_system_info()
             new_state["host_firmware_version"] = self._get_host_firmware_version()
+            if new_state["host_firmware_version"] != previous_state.get(
+                "host_firmware_version"
+            ):
+                # upgraded: the result of the last check is outdated
+                self._firmware_next_check = 0.0
 
             if "scope" in opts.keys() and opts["scope"] == "device_tracker":
                 try:
@@ -862,11 +932,17 @@ class PfSenseEntity(CoordinatorEntity, RestoreEntity):
 
     def service_send_wol(self, interface: str, mac: str):
         client = self._get_pfsense_client()
-        client.send_wol(interface, mac)
+        try:
+            client.send_wol(interface, mac)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
 
     def service_set_default_gateway(self, gateway: str, ip_version: str):
         client = self._get_pfsense_client()
-        client.set_default_gateway(gateway, ip_version)
+        try:
+            client.set_default_gateway(gateway, ip_version)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
 
     def service_exec_php(self, script: str):
         client = self._get_pfsense_client()
@@ -874,4 +950,6 @@ class PfSenseEntity(CoordinatorEntity, RestoreEntity):
 
     def service_exec_command(self, command: str, background: bool = False):
         client = self._get_pfsense_client()
-        client._exec_command(command, background)
+        result = client._exec_command(command, background)
+        if result and not background:
+            _LOGGER.warning("exec_command: %s exited with status %s", command, result)

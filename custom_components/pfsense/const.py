@@ -90,7 +90,7 @@ SENSOR_TYPES: Final[dict[str, SensorEntityDescription]] = {
     "telemetry.mbuf.used": SensorEntityDescription(
         key="telemetry.mbuf.used",
         name="Memory Buffers Used",
-        native_unit_of_measurement=UnitOfInformation.BYTES,
+        native_unit_of_measurement=COUNT,
         icon=ICON_MEMORY,
         state_class=SensorStateClass.MEASUREMENT,
         # entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -98,7 +98,7 @@ SENSOR_TYPES: Final[dict[str, SensorEntityDescription]] = {
     "telemetry.mbuf.total": SensorEntityDescription(
         key="telemetry.mbuf.total",
         name="Memory Buffers Total",
-        native_unit_of_measurement=UnitOfInformation.BYTES,
+        native_unit_of_measurement=COUNT,
         icon=ICON_MEMORY,
         # entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
     ),
@@ -178,7 +178,7 @@ SENSOR_TYPES: Final[dict[str, SensorEntityDescription]] = {
     "telemetry.cpu.frequency.current": SensorEntityDescription(
         key="telemetry.cpu.frequency.current",
         name="CPU Frequency Current",
-        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
         icon="mdi:speedometer-medium",
         state_class=SensorStateClass.MEASUREMENT,
         # entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -186,7 +186,7 @@ SENSOR_TYPES: Final[dict[str, SensorEntityDescription]] = {
     "telemetry.cpu.frequency.max": SensorEntityDescription(
         key="telemetry.cpu.frequency.max",
         name="CPU Frequency Max",
-        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
         icon="mdi:speedometer",
         # entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
     ),
