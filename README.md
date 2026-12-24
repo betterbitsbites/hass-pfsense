@@ -100,6 +100,9 @@ Additionally _after_ the arp table is checked the arp entry is force removed
 communicate with `pfSense` at least once each poll interval to be considered
 `Home`.
 
+Static arp entries are never removed. Devices with a static arp entry are
+therefore always considered `Home`.
+
 Note that by default `FreeBSD`/`pfSense` use a max age of 20 minutes for arp
 entries (sysctl `net.link.ether.inet.max_age`). You may lower that using
 `System -> Advanced -> System Tunables` if desired.

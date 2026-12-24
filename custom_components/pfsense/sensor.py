@@ -499,6 +499,8 @@ class PfSenseInterfaceSensor(PfSenseSensor):
     def native_value(self):
         interface = self._pfsense_get_interface()
         property = self._pfsense_get_interface_property_name()
+        if interface is None:
+            return STATE_UNKNOWN
         try:
             return interface[property]
         except KeyError:
@@ -553,6 +555,8 @@ class PfSenseCarpInterfaceSensor(PfSenseSensor):
     @property
     def native_value(self):
         interface = self._pfsense_get_interface()
+        if interface is None:
+            return STATE_UNKNOWN
         try:
             return interface["status"]
         except KeyError:

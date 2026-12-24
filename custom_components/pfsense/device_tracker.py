@@ -314,7 +314,9 @@ class PfSenseScannerEntity(PfSenseEntity, ScannerEntity):
         # TODO: check "expires" here to add more honed in logic?
         # TODO: clear cache under certain scenarios?
         ip_address = entry.get("ip-address")
-        if ip_address is not None and len(ip_address) > 0:
+        # drop the entry so that it only comes back while the device is active;
+        # never touch static entries, pfSense does not re-create them
+        if ip_address and not entry.get("permanent"):
             client = self._get_pfsense_client()
             self.hass.add_job(client.delete_arp_entry, ip_address)
 

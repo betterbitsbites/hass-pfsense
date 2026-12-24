@@ -155,8 +155,11 @@ class Client(object):
 
     @_apply_timeout
     def _restore_config_section(self, section_name, data):
-        params = {section_name: data}
-        response = self._get_proxy().pfsense.restore_config_section(params, 60)
+        return self._restore_config_sections({section_name: data})
+
+    @_apply_timeout
+    def _restore_config_sections(self, sections):
+        response = self._get_proxy().pfsense.restore_config_section(sections, 60)
         return response
 
     @_apply_timeout
@@ -392,32 +395,50 @@ $toreturn = [
     # use created_time as a unique_id since none other exists
     @_log_errors
     def enable_nat_port_forward_rule_by_created_time(self, created_time):
-        config = self.get_config()
-        if created_time is None:
-            return
-
-        for rule in config["nat"]["rule"]:
-            if dict_get(rule, "created.time") != created_time:
-                continue
-
-            if "disabled" in rule.keys():
-                del rule["disabled"]
-                self._restore_config_section("nat", config["nat"])
+        self._set_nat_port_forward_rule_enabled(created_time, True)
 
     # use created_time as a unique_id since none other exists
     @_log_errors
     def disable_nat_port_forward_rule_by_created_time(self, created_time):
-        config = self.get_config()
+        self._set_nat_port_forward_rule_enabled(created_time, False)
+
+    def _set_nat_port_forward_rule_enabled(self, created_time, enabled):
+        """Toggle a port forward and its linked filter rule, like the pfSense GUI."""
         if created_time is None:
             return
+        config = self.get_config()
 
         for rule in config["nat"]["rule"]:
             if dict_get(rule, "created.time") != created_time:
                 continue
 
-            if "disabled" not in rule.keys():
-                rule["disabled"] = ""
-                self._restore_config_section("nat", config["nat"])
+            changed = {}
+            if self._set_rule_enabled(rule, enabled):
+                changed["nat"] = config["nat"]
+
+            # "pass" (and empty) means there is no linked filter rule
+            linked_id = rule.get("associated-rule-id")
+            if linked_id and linked_id != "pass":
+                for filter_rule in dict_get(config, "filter.rule") or []:
+                    if filter_rule.get("associated-rule-id") != linked_id:
+                        continue
+                    if self._set_rule_enabled(filter_rule, enabled):
+                        changed["filter"] = config["filter"]
+
+            # one call, so pfSense never loads just one half of the change
+            if changed:
+                self._restore_config_sections(changed)
+
+    @staticmethod
+    def _set_rule_enabled(rule, enabled):
+        """Set the state of a rule, returns True if it was changed."""
+        if enabled == ("disabled" not in rule):
+            return False
+        if enabled:
+            del rule["disabled"]
+        else:
+            rule["disabled"] = ""
+        return True
 
     # use created_time as a unique_id since none other exists
     @_log_errors
