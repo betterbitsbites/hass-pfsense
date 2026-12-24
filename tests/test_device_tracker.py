@@ -4,6 +4,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.pfsense import detach_device, get_device
 from custom_components.pfsense.device_tracker import PfSenseScannerEntity
 
 MAC = "52:54:00:aa:bb:01"
@@ -88,3 +89,21 @@ async def test_arp_entry_is_deleted_once_per_successful_poll(hass, add_entity, c
     coordinator.async_set_update_error(OSError("down"))
     await hass.async_block_till_done()
     assert client.deleted_arp_entries == [IP, IP]
+
+
+async def test_detaching_keeps_the_device_of_another_integration(hass, device_registry):
+    entries = [MockConfigEntry(domain=domain) for domain in ("pfsense", "other")]
+    for entry in entries:
+        entry.add_to_hass(hass)
+        device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id, connections={("mac", MAC)}
+        )
+    ours, other = entries
+
+    device = get_device(hass, ours, connection=("mac", MAC))
+    detach_device(hass, ours, device.id)
+
+    def count(entry):
+        return len(dr.async_entries_for_config_entry(device_registry, entry.entry_id))
+
+    assert (count(ours), count(other)) == (0, 1)

@@ -95,6 +95,18 @@ def get_device(
     return registry.async_get_device_by_connection(connection, entry.entry_id)
 
 
+@callback
+def detach_device(hass: HomeAssistant, entry: ConfigEntry, device_id: str) -> None:
+    """Remove a device of this config entry from the registry."""
+    registry = dr.async_get(hass)
+    if hasattr(registry, "async_get_device_by_identifier"):
+        registry.async_remove_device(device_id)
+    else:
+        # older versions of Home Assistant share devices between integrations:
+        # only remove our part, the device goes if nobody else uses it
+        registry.async_update_device(device_id, remove_config_entry_id=entry.entry_id)
+
+
 def _fetch(update: Callable[[], None]) -> None:
     """Run an update, translate connection problems for the coordinator."""
     try:
@@ -796,9 +808,7 @@ def _async_remove_other_device_ids(
     for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
         ids = [ident[1] for ident in device.identifiers if ident[0] == DOMAIN]
         if device.via_device_id is None and ids and device_unique_id not in ids:
-            dev_reg.async_update_device(
-                device.id, remove_config_entry_id=entry.entry_id
-            )
+            detach_device(hass, entry, device.id)
             removed_devices += 1
 
     if removed or removed_devices:

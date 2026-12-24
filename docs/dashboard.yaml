@@ -1,0 +1,122 @@
+# Example dashboard for hass-pfsense.
+#
+# Settings > Dashboards > Add dashboard > New dashboard from scratch, open it,
+# Edit > three dots > Raw configuration editor, paste this file. Then replace
+# "pfsense_home_arpa" with the name of your firewall, and the rules and devices
+# with your own. Many of these entities have to be enabled first.
+title: pfSense
+views:
+  - title: Firewall
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: System
+            icon: mdi:shield-check
+          - type: gauge
+            entity: sensor.pfsense_home_arpa_cpu_usage
+            name: CPU
+            needle: true
+            severity: {green: 0, yellow: 60, red: 85}
+            grid_options: {columns: 6}
+          - type: gauge
+            entity: sensor.pfsense_home_arpa_memory_used_percentage
+            name: Memory
+            needle: true
+            severity: {green: 0, yellow: 70, red: 90}
+            grid_options: {columns: 6}
+          - type: tile
+            entity: sensor.pfsense_home_arpa_pf_state_table_used
+            name: States
+          - type: tile
+            entity: sensor.pfsense_home_arpa_dhcp_leases_online
+            name: DHCP online
+            icon: mdi:lan
+          - type: tile
+            entity: sensor.pfsense_home_arpa_system_boottime
+            name: Last boot
+          - type: tile
+            entity: binary_sensor.pfsense_home_arpa_pending_notices_present
+            name: Notices
+          - type: tile
+            entity: update.pfsense_home_arpa_firmware_updates_available
+            name: pfSense version
+            grid_options: {columns: full}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Internet
+            icon: mdi:web
+          - type: tile
+            entity: sensor.pfsense_home_arpa_interface_wan_status
+            name: WAN
+            color: green
+          - type: tile
+            entity: sensor.pfsense_home_arpa_gateway_wan_dhcp6_delay
+            name: Gateway delay
+            icon: mdi:timer-outline
+          - type: history-graph
+            title: LAN traffic
+            hours_to_show: 1
+            entities:
+              - entity: sensor.pfsense_home_arpa_interface_lan_outbytes_kilobytes_per_second
+                name: Download
+              - entity: sensor.pfsense_home_arpa_interface_lan_inbytes_kilobytes_per_second
+                name: Upload
+          - type: heading
+            heading: Services
+            icon: mdi:cogs
+          - type: tile
+            entity: switch.pfsense_home_arpa_service_unbound_status
+            name: DNS resolver
+            color: green
+          - type: tile
+            entity: switch.pfsense_home_arpa_service_ntpd_status
+            name: Time server
+            color: green
+      - type: grid
+        cards:
+          - type: heading
+            heading: Rules
+            icon: mdi:wall-fire
+          - type: tile
+            entity: switch.pfsense_home_arpa_filter_rule_1700100000_bedtime_block_kids_internet
+            name: Block kids internet
+            icon: mdi:sleep
+            color: red
+            features: [{type: toggle}]
+            features_position: inline
+            grid_options: {columns: full}
+          - type: tile
+            entity: switch.pfsense_home_arpa_filter_rule_1700100001_guest_wi_fi_internet
+            name: Guest Wi-Fi
+            icon: mdi:wifi
+            color: blue
+            features: [{type: toggle}]
+            features_position: inline
+            grid_options: {columns: full}
+          - type: tile
+            entity: switch.pfsense_home_arpa_nat_port_forward_rule_1700100020_web_server
+            name: Web server
+            icon: mdi:server-network
+            color: orange
+            features: [{type: toggle}]
+            features_position: inline
+            grid_options: {columns: full}
+          - type: heading
+            heading: Who is home
+            icon: mdi:home-account
+          - type: tile
+            entity: device_tracker.pfsense_home_arpa_a4_83_e7_12_34_56
+            name: Anna's phone
+            icon: mdi:cellphone
+          - type: tile
+            entity: device_tracker.pfsense_home_arpa_f0_18_98_aa_10_22
+            name: Ben's laptop
+            icon: mdi:laptop
+          - type: tile
+            entity: device_tracker.pfsense_home_arpa_48_a6_b8_21_43_65
+            name: Speaker
+            icon: mdi:speaker

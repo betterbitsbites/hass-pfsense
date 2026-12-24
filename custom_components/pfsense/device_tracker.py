@@ -17,14 +17,19 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
-    async_get as async_get_dev_reg,
 )
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import slugify
 from mac_vendor_lookup import AsyncMacLookup
 
-from . import CoordinatorEntityManager, PfSenseEntity, dict_get, get_device
+from . import (
+    CoordinatorEntityManager,
+    PfSenseEntity,
+    detach_device,
+    dict_get,
+    get_device,
+)
 from .const import (
     CONF_DEVICE_TRACKER_CONSIDER_HOME,
     CONF_DEVICES,
@@ -64,8 +69,6 @@ async def async_setup_entry(
             await mac_vendor_lookup.load_vendors()
         except:
             pass
-
-    dev_reg = async_get_dev_reg(hass)
 
     @callback
     def process_entities_callback(
@@ -126,11 +129,8 @@ async def async_setup_entry(
                 hass, config_entry, connection=(CONNECTION_NETWORK_MAC, mac_address)
             )
             if device:
-                # only detach our config entry: other integrations can share the
-                # device (same mac); Home Assistant removes it if none is left
-                dev_reg.async_update_device(
-                    device.id, remove_config_entry_id=config_entry.entry_id
-                )
+                # keeps devices of other integrations with the same mac
+                detach_device(hass, config_entry, device.id)
 
         if set(mac_addresses) != set(previous_mac_addresses):
             data[SHOULD_RELOAD] = False
